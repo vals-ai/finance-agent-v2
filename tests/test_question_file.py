@@ -100,6 +100,10 @@ class ProblemFileModeTests(QuestionFileTestCase):
     def test_single_task_sends_whole_file_as_written(self) -> None:
         self.assertEqual(self._single_task(PROBLEM, "problem_file"), [[("system", AGENT_PROMPT), ("user", PROBLEM)]])
 
+    def test_line_endings_are_kept_as_written(self) -> None:
+        text = "rules\r\nline two\rlone cr\r\n\r\nQuestion:\r\n  What was X?\r\n"
+        self.assertEqual(self._run(text, "problem_file"), [[("system", AGENT_PROMPT), ("user", text)]])
+
     def test_questions_argument_is_unchanged(self) -> None:
         argv = ["finance-agent", "--questions", "a\nb", "c", "--log-dir", str(self.tmp / "logs")]
         with (

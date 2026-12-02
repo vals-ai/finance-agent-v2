@@ -130,7 +130,9 @@ def read_question_file(path: str, single_task: bool) -> list[str]:
     without it, each nonblank line stripped is a question.
     """
     if input_mode() == "problem_file":
-        return [Path(path).read_text()]
+        # newline="" keeps \r\n and \r as written; the default would turn them into \n.
+        with open(path, newline="") as f:
+            return [f.read()]
     if single_task:
         # Read the file whole: a single question may span multiple lines.
         return [Path(path).read_text().strip()]
