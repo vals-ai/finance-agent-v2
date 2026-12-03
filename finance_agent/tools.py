@@ -5,7 +5,6 @@ import math
 import os
 import re
 from collections.abc import Awaitable, Callable
-from decimal import Decimal
 from typing import Any
 
 import aiohttp
@@ -47,24 +46,31 @@ def _validate_date_format(field_name: str, value: str) -> None:
 
 
 SEARCH_COST_PATH_ENV = "VALKYRIE_SEARCH_COST_PATH"
-# Annual Scale contract price, the rate Bills uses (provider-costs daily_ingest/balances.toml)
-TAVILY_USD_PER_CREDIT = Decimal("0.0043")
 
 
 def report_tavily_cost(response: dict[str, Any]) -> None:
-    """Append a Tavily call's cost to the Valkyrie search cost report, when the run asks for one.
+    """Append the credits a Tavily call used to the Valkyrie search cost report; Valkyrie prices them.
 
-    The cost is the credits Tavily reports for the call (`include_usage=True`), keyed by its
-    request id so Valkyrie counts a call once. A response without usage is not reported.
+    The credits are what Tavily reports for the call (`include_usage=True`), keyed by its
+    request id so Valkyrie counts a call once. A response without a usable count logs a
+    warning and records 1 credit, so a paid call is never counted as free.
     """
     path = os.environ.get(SEARCH_COST_PATH_ENV)
+    if not path:
+        return
     usage = response.get("usage")
     credits = usage.get("credits") if isinstance(usage, dict) else None
-    if not path or isinstance(credits, bool) or not isinstance(credits, int | float):
-        return
-    if not math.isfinite(credits) or credits < 0:
-        return
-    charge = {"provider": "tavily", "amount_usd": str(TAVILY_USD_PER_CREDIT * Decimal(str(credits)))}
+    if (
+        isinstance(credits, bool)
+        or not isinstance(credits, int | float)
+        or not math.isfinite(credits)
+        or credits < 0
+    ):
+        logging.getLogger(__name__).warning(
+            "Tavily response has no usable credit count (usage=%r); recording 1 credit", usage
+        )
+        credits = 1
+    charge: dict[str, Any] = {"provider": "tavily", "credits": credits}
     request_id = response.get("request_id")
     if isinstance(request_id, str) and request_id:
         charge["source_id"] = request_id
@@ -84,7 +90,7 @@ async def call_tavily_with_usage(
         logging.getLogger(__name__).warning(
             f"Tavily rejected include_usage, retrying without it: {e}"
         )
-        return await call(**params)
+        response = await call(**params)
     report_tavily_cost(response)
     return response
 
