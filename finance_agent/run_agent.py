@@ -88,7 +88,9 @@ async def run_tests_parallel(
 
     tasks = [process_question(question, i + 1) for i, question in enumerate(questions)]
 
-    results: list[AgentResult] = await tqdm.gather(*tasks, desc="Processing questions")
+    results: list[AgentResult] = await tqdm.gather(
+        *tasks, return_exceptions=True, desc="Processing questions"
+    )
 
     formatted_results = []
     for question, result in zip(questions, results):
